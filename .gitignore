@@ -1,0 +1,7 @@
+.env.local
+*.part
+*.part.done.json
+out/*
+!out/.gitkeep
+__pycache__/
+.nsite/

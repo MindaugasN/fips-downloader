@@ -1,0 +1,10 @@
+# A source node. No identity is set, so every start gets a new key held only in memory.
+tun:
+  enabled: true
+  name: fips0
+dns:
+  enabled: false
+transports:
+  udp:
+    bind_addr: "0.0.0.0:2121"
+peers: []

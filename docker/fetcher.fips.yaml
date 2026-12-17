@@ -1,0 +1,12 @@
+# The fetcher node. It only dials out: nothing listens for peers.
+# No identity is set, so every start gets a new key held only in memory.
+tun:
+  enabled: true
+  name: fips0
+dns:
+  enabled: true
+  port: 53  # demo.py points resolv.conf here, so <npub>.fips names resolve
+transports:
+  udp:
+    outbound_only: true
+peers: []

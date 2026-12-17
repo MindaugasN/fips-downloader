@@ -1,0 +1,49 @@
+# Everything runs in containers: docker compose run --build --rm demo
+name: fips-downloader
+
+x-node: &node
+  init: true
+  cap_add: [NET_ADMIN]
+  devices: [/dev/net/tun]
+  sysctls: [net.ipv6.conf.all.disable_ipv6=0]
+
+x-source: &source
+  <<: *node
+  image: fips-downloader-source
+  build: { context: ., dockerfile: docker/Dockerfile, target: source }
+  volumes: ["signals:/signals"]
+  healthcheck:
+    test: [CMD, python3, -c, "import urllib.request as u; u.urlopen('http://localhost:8000/manifest', timeout=3)"]
+    interval: 1s
+    retries: 60
+
+services:
+  source-a:
+    <<: *source
+    environment: { LABEL: source-a }
+  source-b:
+    <<: *source
+    environment: { LABEL: source-b }
+  source-c:
+    <<: *source
+    environment: { LABEL: source-c, SCRIPT: liar.py }
+  source-d:
+    <<: *source
+    environment: { LABEL: source-d }
+
+  # The fetcher node and the guided run. Its image does not contain the episode.
+  demo:
+    <<: *node
+    image: fips-downloader-demo
+    build: { context: ., dockerfile: docker/Dockerfile, target: demo }
+    profiles: [demo]
+    depends_on:
+      source-a: { condition: service_healthy }
+      source-b: { condition: service_healthy }
+      source-c: { condition: service_healthy }
+      source-d: { condition: service_healthy }
+    environment: { CODE: "${CODE:-}" }
+    volumes: ["./out:/out:z", "signals:/signals"]
+
+volumes:
+  signals:

@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>A download that outlives its source</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7f5, #14181a); --panel: light-dark(#fff, #1d2326);
+  --ink: light-dark(#1b2327, #e6ebe9); --soft: light-dark(#56646a, #9aa8ab);
+  --line: light-dark(#d5dbd8, #343d41); --empty: light-dark(#e7ebe9, #283034);
+  --a: light-dark(#b4540a, #f09a4c); --b: light-dark(#1f62b8, #74aef5); --c: light-dark(#7a3fa0, #c894ec); --d: light-dark(#0f7a6e, #4fd1bf);
+  --bad: light-dark(#b3192f, #ff7b8a); --good: light-dark(#14733f, #5fce93);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif }
+main { max-width: 50rem; margin: 0 auto; padding: 3rem 1.25rem 4rem }
+h1 { font-size: clamp(1.7rem, 5vw, 2.5rem); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 .75rem; text-wrap: balance }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .6rem }
+p { max-width: 42rem; margin: 0 0 1rem }
+.soft { color: var(--soft) }
+a { color: var(--b) }
+code, .mono { font-family: var(--mono); font-size: .88em }
+.hash { overflow-wrap: anywhere }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; margin-top: 1.5rem }
+button, select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: .4rem .9rem }
+button { cursor: pointer } button:hover { border-color: var(--soft) } button:disabled { cursor: default; opacity: .6 }
+:focus-visible { outline: 2px solid var(--b); outline-offset: 2px }
+#cases { list-style: none; margin: 0 0 1.1rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem }
+#cases button { width: 100%; height: 100%; text-align: left; padding: .65rem .8rem; vertical-align: top; display: flex; flex-direction: column; gap: .2rem }
+#cases button:disabled { opacity: 1 }
+#cases button[aria-current=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink) }
+#cases small { font-size: .86rem; line-height: 1.4; color: var(--soft) }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem }
+#clock { margin-left: auto; font-family: var(--mono); font-variant-numeric: tabular-nums }
+#play { min-width: 6rem }
+.lane { margin-top: 1rem }
+.lane header { display: flex; justify-content: space-between; gap: 1rem; font-size: .9rem; margin-bottom: .25rem }
+.lane b { color: var(--c); white-space: nowrap }
+.lane header span { text-align: right }
+.track { position: relative; height: 26px; background: var(--empty); border-radius: 4px; overflow: hidden }
+.track i { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--c); opacity: .18 }
+.track i.on { opacity: 1 }
+.track i.stall, .track i.chunk_bad { width: 4px; background: var(--bad) }
+.head { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink) }
+#seek { width: 100%; margin: .6rem 0 0; accent-color: var(--ink) }
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 4px; margin-top: 1rem }
+#grid span { height: 28px; border-radius: 4px; background: var(--empty); display: grid; place-items: center; font: 600 .78rem var(--mono); color: var(--panel) }
+#grid .a { background: var(--a) } #grid .b { background: var(--b) } #grid .c { background: var(--c) } #grid .d { background: var(--d) }
+#grid .stall, #grid .chunk_bad { background: none; color: var(--bad); box-shadow: inset 0 0 0 2px var(--bad) }
+#log { list-style: none; margin: 1rem 0 0; padding: 0; font: .84rem/1.6 var(--mono); min-height: 9.6em }
+#log .stall, #log .source_dead, #log .chunk_bad { color: var(--bad) } #log .done { color: var(--good) }
+#log time { display: inline-block; min-width: 4.6em; color: var(--soft) }
+audio { width: 100%; margin: .25rem 0 1rem }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .75rem .9rem; margin: 0 0 1rem; overflow-x: auto; font: .84rem/1.55 var(--mono) }
+#runs { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem }
+#runs a { display: grid; grid-template-columns: 11rem 1fr auto; gap: .2rem 1rem; align-items: baseline; padding: .55rem .8rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none }
+#runs a:hover { border-color: var(--soft) }
+#runs a[aria-current=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink) }
+#runs .who { font: .8rem var(--mono); color: var(--soft) }
+.status { font-weight: 600 } .status.live { color: var(--b) } .status.verified { color: var(--good) }
+.status.mismatch, .status.unfinished { color: var(--bad) }
+@media (max-width: 34rem) { #runs a { grid-template-columns: 1fr } }
+#about { overflow-wrap: anywhere }
+#verdict dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; margin: .5rem 0 0 } #verdict dd { margin: 0 }
+@media (max-width: 34rem) { #verdict dl { grid-template-columns: 1fr } #verdict dd { margin-bottom: .4rem } }
+#verdict { margin: 1rem 0 0; padding-top: .8rem; border-top: 1px solid var(--line) }
+#verdict code { overflow-wrap: anywhere }
+details { margin-top: .8rem } summary { cursor: pointer; color: var(--soft) }
+#raw { max-height: 16rem; margin-top: .5rem }
+</style>
+<main>
+<h1>A download that outlives its source</h1>
+<p><a href="https://fountain.fm/episode/7Zscpi0DAtOBtxjbvdAE">One podcast episode</a>, fetched from four
+<a href="https://github.com/jmcorgan/fips">FIPS</a> nodes at once. One node lies about the file. Another is stopped partway
+through, by you or by the demo. The download recovers and the file is checked against the publisher's own hash.</p>
+
+<h2>Run it yourself</h2>
+<p>You need Docker. Everything else runs in containers, on your own machine:</p>
+<pre><code>git clone https://github.com/MindaugasN/fips-downloader
+cd fips-downloader
+docker compose run --build --rm demo</code></pre>
+<p>When it asks for a code, enter the one in the <a href="https://github.com/MindaugasN/fips-downloader#readme">README</a>.
+Your run then appears below while it happens, and the terminal gives you a link straight to it.</p>
+
+<h2>Runs</h2>
+<p class="soft">Each run reports its own log, signed by a key made for that run alone; this page checks every signature
+before showing it. Nobody but the person who ran it vouches for a run, so the strongest evidence is your own.</p>
+<ul id="runs"><li class="soft">Looking for runs on the relays…</li></ul>
+
+<section class="panel" id="viewer" aria-label="The selected run" hidden>
+  <p id="about" class="soft"></p>
+  <ol id="cases"></ol>
+  <div class="bar">
+    <button id="play">Play</button>
+    <label>Speed <select id="speed"><option value="1">1× (real time)</option><option value="4">4×</option></select></label>
+    <span id="clock"></span>
+  </div>
+  <div id="lanes"></div>
+  <input id="seek" type="range" min="0" step="any" value="0" aria-label="Time in the transfer">
+  <div id="grid" role="img" aria-label="Chunks of the file, marked with the source that delivered them"></div>
+  <ol id="log"></ol>
+  <div id="verdict"></div>
+  <details><summary>The signed log of this run</summary><pre id="raw"></pre></details>
+</section>
+
+<h2 id="listen">Listen</h2>
+<audio controls preload="none" src="https://haven.dergigi.com/30666a178bbf95e04642d889fa7defabd5d0f97704015f60ee33e975d9f48880.m4a"></audio>
+<p class="soft">No Solutions, episode 24: “Building FIPS w/ Johnathan Corgan”, also on
+<a href="https://fountain.fm/episode/7Zscpi0DAtOBtxjbvdAE">Fountain</a>. This plays the publisher's copy, which is stored
+under its sha256: a run whose final hash matches downloaded exactly these bytes.</p>
+
+<h2>How it works</h2>
+<p><strong>Choosing sources.</strong> Each source takes the next missing chunk as soon as it is free, so a faster source
+simply does more. A source that serves a different file is excluded before the first chunk, and one that sends three bad
+chunks is dropped for good.</p>
+<p><strong>Detecting a stall.</strong> Three seconds without a single byte and the chunk goes back in the queue for
+another source. The silent source is asked again every ten seconds and may rejoin.</p>
+<p><strong>Proving integrity.</strong> Every 256&nbsp;KiB chunk is checked against its own hash before it is kept, and the
+finished file against the publisher's hash. A source can slow the download down, but it cannot change the file.</p>
+<p><strong>Resuming.</strong> Kept chunks are saved as they arrive. Interrupt the download and start it again, and it
+checks what it has and fetches only the rest.</p>
+<p>The sources are capped at 300&nbsp;kB/s each, so there is time to stop one by hand.
+<a href="https://github.com/MindaugasN/fips-downloader">Code and tests</a>.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? "", textContent: text ?? "" });
+const LETTERS = ["a", "b", "c", "d"], HOLD = 4; // seconds the replay waits at each case
+const ROOT = "30666a178bbf95e04642d889fa7defabd5d0f97704015f60ee33e975d9f48880"; // the publisher's hash
+const SIGNED = "https://njump.to/nevent1qqs8rqtvclt6cd3gnxfm75jh9laeszrtpyju9gklclf4jz7xc5rurvgpzamhxue69uhksctkv4hzuer9wfnkjemf9e3k7mgpz4mhxue69uhhwmm59ejx2un8d9nkjtnrdaksz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqs6amnwvaz7tmwdaejumr0dspzpx77gg2frul26xkzr0gaq9n842u50axpcjhdsa3yeu388vrv5pftuvlj5f";
+const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
+const CODE = "seeyouinmadeira", KIND = 30078, D = "fips-downloader-run";
+const SINCE = 1797516198; // launch: runs before this time (unix seconds) are not listed
+const LIVE = 30; // a run with no update for this many seconds is no longer live
+
+// ---- Nostr: BIP-340 signatures and NIP-19 npubs, checked here rather than trusted ----
+const P = 2n ** 256n - 2n ** 32n - 977n, N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
+const G = [0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n,
+           0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n];
+const mod = (a, m = P) => ((a % m) + m) % m;
+function power(b, e, m = P) { let r = 1n; b = mod(b, m); for (; e > 0n; e >>= 1n) { if (e & 1n) r = r * b % m; b = b * b % m; } return r; }
+function add(a, b) {
+  if (!a) return b; if (!b) return a;
+  if (a[0] === b[0] && a[1] !== b[1]) return null;
+  const lam = a[0] === b[0] ? mod(3n * a[0] * a[0] * power(2n * a[1], P - 2n)) : mod((b[1] - a[1]) * power(b[0] - a[0], P - 2n));
+  const x = mod(lam * lam - a[0] - b[0]);
+  return [x, mod(lam * (a[0] - x) - a[1])];
+}
+function times(point, n) { let r = null; for (; n > 0n; n >>= 1n) { if (n & 1n) r = add(r, point); point = add(point, point); } return r; }
+const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
+const unhex = h => Uint8Array.from(h.match(/../g), b => parseInt(b, 16));
+const sha256 = async bytes => new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+async function tagged(tag, ...parts) {
+  const t = await sha256(new TextEncoder().encode(tag));
+  return sha256(Uint8Array.from([...t, ...t, ...parts.flatMap(p => [...p])]));
+}
+async function verifyEvent(ev) {
+  const serial = JSON.stringify([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content]);
+  if (hex(await sha256(new TextEncoder().encode(serial))) !== ev.id) return false;
+  const x = BigInt("0x" + ev.pubkey), r = BigInt("0x" + ev.sig.slice(0, 64)), s = BigInt("0x" + ev.sig.slice(64));
+  if (x >= P || r >= P || s >= N) return false;
+  let y = power(x ** 3n + 7n, (P + 1n) / 4n);
+  if (mod(y * y - x ** 3n - 7n) !== 0n) return false;
+  if (y & 1n) y = P - y;
+  const e = mod(BigInt("0x" + hex(await tagged("BIP0340/challenge", unhex(ev.sig.slice(0, 64)), unhex(ev.pubkey), unhex(ev.id)))), N);
+  const point = add(times(G, s), times([x, y], N - e));
+  return point !== null && !(point[1] & 1n) && point[0] === r;
+}
+const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+function polymod(values) {
+  let chk = 1;
+  for (const v of values) {
+    const top = chk >>> 25; chk = ((chk & 0x1ffffff) << 5) ^ v;
+    [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3].forEach((g, i) => { if ((top >>> i) & 1) chk ^= g; });
+  }
+  return chk >>> 0;
+}
+function npub(pubkey) {
+  const data = []; let acc = 0, bits = 0;
+  for (const byte of unhex(pubkey)) { acc = (acc << 8 | byte) & 0xffff; bits += 8; while (bits >= 5) { bits -= 5; data.push(acc >> bits & 31); } }
+  if (bits) data.push(acc << (5 - bits) & 31);
+  const hrp = [3, 3, 3, 3, 0, 14, 16, 21, 2]; // "npub", expanded
+  const m = polymod([...hrp, ...data, 0, 0, 0, 0, 0, 0]) ^ 1;
+  return "npub1" + [...data, ...[0, 1, 2, 3, 4, 5].map(i => m >>> 5 * (5 - i) & 31)].map(d => CHARSET[d]).join("");
+}
+function fromNpub(text) {
+  if (!/^npub1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$/.test(text ?? "")) return null;
+  const data = [...text.slice(5, -6)].map(c => CHARSET.indexOf(c)), out = []; let acc = 0, bits = 0;
+  for (const v of data) { acc = (acc << 5 | v) & 0xffff; bits += 5; if (bits >= 8) { bits -= 8; out.push(acc >> bits & 255); } }
+  const pubkey = hex(out.slice(0, 32));
+  return npub(pubkey) === text ? pubkey : null; // the checksum must match
+}
+
+// ---- Runs, as they arrive from the relays ----
+const runs = new Map(); // pubkey -> { ev, log }
+let selected = fromNpub(new URLSearchParams(location.hash.slice(1)).get("run"));
+const seen = new Set();
+
+// A log is untrusted text: keep it only if every line has the expected shape.
+function parseLog(text) {
+  if (typeof text !== "string" || text.length > 200000) return null;
+  const lines = text.split("\n").filter(Boolean), log = [];
+  for (const line of lines) {
+    let e; try { e = JSON.parse(line); } catch { return null; }
+    if (typeof e?.t !== "number" || typeof e.kind !== "string" || !(e.chunk === null || Number.isInteger(e.chunk))
+        || !(e.source === null || typeof e.source === "string") || !(e.detail === null || typeof e.detail === "string")) return null;
+    log.push(e);
+  }
+  for (const e of log) e.at = e.t - log[0].t;
+  return log;
+}
+
+async function receive(ev) {
+  if (seen.has(ev?.id)) return;
+  seen.add(ev?.id);
+  if (ev?.kind !== KIND || ev.created_at < SINCE || !ev.tags?.some(t => t[0] === "d" && t[1] === D)
+      || !/^[0-9a-f]{64}$/.test(ev.pubkey) || !/^[0-9a-f]{128}$/.test(ev.sig)) return;
+  if ((runs.get(ev.pubkey)?.ev.created_at ?? -1) >= ev.created_at) return; // only the newest version counts
+  const log = parseLog(ev.content);
+  if (!log || !(await verifyEvent(ev))) return;
+  if ((runs.get(ev.pubkey)?.ev.created_at ?? -1) >= ev.created_at) return; // a newer one arrived while checking
+  runs.set(ev.pubkey, { ev, log });
+  listRuns();
+  if (ev.pubkey === selected) show(selected);
+  else if (!selected) choose(newest()?.ev.pubkey, false);
+}
+
+function connect(url) {
+  const ws = new WebSocket(url);
+  ws.onopen = () => ws.send(JSON.stringify(["REQ", "runs", { kinds: [KIND], "#t": [CODE], since: SINCE, limit: 200 }]));
+  ws.onmessage = message => {
+    let m; try { m = JSON.parse(message.data); } catch { return; }
+    if (m[0] === "EVENT") receive(m[2]);
+    if (m[0] === "EOSE" && !runs.size) listRuns();
+  };
+  ws.onclose = () => setTimeout(() => connect(url), 10000); // relays drop idle connections
+}
+
+function statusOf({ ev, log }) {
+  const done = log.find(e => e.kind === "done");
+  if (done) return done.detail === ROOT ? ["verified", "finished, sha256 matches the publisher's"] : ["mismatch", "finished, sha256 does not match"];
+  return Date.now() / 1000 - ev.created_at < LIVE ? ["live", "live now"] : ["unfinished", "stopped before the end"];
+}
+const newest = () => [...runs.values()].sort((a, b) => (statusOf(b)[0] === "live") - (statusOf(a)[0] === "live") || b.ev.created_at - a.ev.created_at)[0];
+
+function listRuns() {
+  const sorted = [...runs.values()].sort((a, b) => b.ev.created_at - a.ev.created_at);
+  if (!sorted.length) return $("runs").replaceChildren(el("li", "soft", "No runs yet. Be the first."));
+  $("runs").replaceChildren(...sorted.slice(0, 50).map(run => {
+    const [kind, text] = statusOf(run), key = npub(run.ev.pubkey), start = new Date(run.log[0]?.t * 1000 || run.ev.created_at * 1000);
+    const link = el("a"), item = el("li");
+    link.href = `#run=${key}`;
+    link.setAttribute("aria-current", run.ev.pubkey === selected);
+    link.append(el("time", "", start.toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })),
+      el("span", `status ${kind}`, text), el("span", "who", `${key.slice(0, 12)}…${key.slice(-6)}`));
+    item.append(link);
+    return item;
+  }));
+}
+
+// ---- The viewer: live while a run is going, a replay once it is done ----
+let stopViewer = () => {}, viewing = null;
+
+function choose(pubkey, userChose = true) {
+  if (!pubkey) return;
+  selected = pubkey;
+  if (userChose) history.replaceState(null, "", `#run=${npub(pubkey)}`);
+  listRuns();
+  show(pubkey, true);
+}
+addEventListener("hashchange", () => choose(fromNpub(new URLSearchParams(location.hash.slice(1)).get("run")), false));
+
+function show(pubkey, fresh = false) {
+  const run = runs.get(pubkey);
+  $("viewer").hidden = !run;
+  if (!run) return;
+  const [kind] = statusOf(run), log = run.log;
+  $("raw").textContent = run.ev.content;
+  $("about").textContent = `Run ${npub(pubkey)}, ${kind === "live" ? "happening now" : "started " + new Date(log[0]?.t * 1000).toLocaleString()}.`;
+  verdict(log);
+  const wanted = kind === "live" ? "live" : "replay";
+  if (fresh || viewing !== wanted) {
+    const justWatched = viewing === "live"; // it finished while being watched: show the end, do not replay
+    stopViewer();
+    stopViewer = wanted === "live" ? live(pubkey) : replay(log, justWatched && !fresh);
+  }
+}
+
+function verdict(log) {
+  const done = log.find(e => e.kind === "done"), box = $("verdict");
+  if (!done) return box.replaceChildren(el("p", "soft", "Not finished: there is no final hash to check yet."));
+  const same = done.detail === ROOT, link = el("a", "", "signed by the publisher in April 2026");
+  link.href = SIGNED;
+  const list = el("dl"), signed = el("dt");
+  signed.append("Hash ", link);
+  list.append(el("dt", "", "This run's file"), el("dd", "", ""), signed, el("dd", "", ""));
+  list.children[1].append(el("code", "", done.detail));
+  list.children[3].append(el("code", "", ROOT));
+  box.replaceChildren(el("strong", same ? "status verified" : "status mismatch",
+    same ? "Verified completion: the two hashes are the same." : "Hash mismatch: this run's file is not the publisher's."), list);
+}
+
+// follows a run that is still going, in real time
+function live(pubkey) {
+  viewing = "live";
+  $("play").disabled = $("seek").disabled = $("speed").disabled = true;
+  $("play").textContent = "Live";
+  let drawn = null, draw = null, end = 0, timer;
+  const tick = () => {
+    const current = runs.get(pubkey), log = current.log;
+    if (!log.length) return $("log").replaceChildren(el("li", "", "The run has started. Waiting for its first chunk."));
+    // the run's own clock, held within the last update so a skewed clock cannot run far ahead
+    const last = log.at(-1).at, now = Math.min(Math.max(Date.now() / 1000 - log[0].t, last), last + 15);
+    if (current !== drawn || now > end) { end = 10 * Math.ceil((now + 1) / 10); $("seek").max = end; draw = build(log, end, null); drawn = current; }
+    draw(now);
+  };
+  tick();
+  timer = setInterval(tick, 200);
+  return () => clearInterval(timer);
+}
+
+// replays a finished (or abandoned) run
+function replay(log, justWatched) {
+  viewing = "replay";
+  $("play").disabled = $("seek").disabled = $("speed").disabled = false;
+  const end = log.at(-1)?.at ?? 0;
+  const cases = findCases(log).filter(c => c.at !== undefined);
+  let now = 0, last = null, held = 0, stopped = false;
+  const draw = build(log, end, at => { now = at; set(false); draw(now); });
+  $("seek").max = end;
+  const playing = () => last !== null;
+  function set(on) {
+    if (on && now >= end) now = 0;
+    last = on ? performance.now() : null;
+    held = 0;
+    $("play").textContent = on ? "Pause" : now >= end ? "Replay" : "Play";
+    if (on) requestAnimationFrame(step);
+  }
+  function step(time) {
+    if (!playing() || stopped) return;
+    const passed = Math.max(0, time - last) / 1000;
+    last = time;
+    if (held > 0) { held -= passed; return requestAnimationFrame(step); }
+    const next = Math.min(end, now + passed * $("speed").value);
+    const stop = cases.find(c => c.at > now && c.at <= next && c.at < end);
+    now = stop ? stop.at : next;
+    if (stop) held = HOLD;
+    draw(now);
+    now < end ? requestAnimationFrame(step) : set(false);
+  }
+  $("play").onclick = () => set(!playing());
+  // a range input rounds its value, so the far right can land just short of the last event
+  $("seek").oninput = () => { now = +$("seek").value; if (end - now < 0.02) now = end; set(false); draw(now); };
+  if (justWatched) now = end;
+  draw(now);
+  set(!justWatched && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  return () => { stopped = true; last = null; };
+}
+
+// The cases are found in the log, so the text cannot disagree with it.
+function findCases(events) {
+  const bad = events.filter(e => e.kind === "chunk_bad");
+  const dropped = bad.length && events.find(e => e.kind === "source_dead" && e.source === bad[0].source);
+  const stall = events.find(e => e.kind === "stall");
+  const done = events.find(e => e.kind === "done"), resume = events.find(e => e.kind === "resume");
+  const cases = [{ title: "Choosing sources" }, { title: "Detecting a stall" }, { title: "Resuming" }, { title: "Proving integrity" }];
+  if (dropped) {
+    const count = bad.filter(e => e.source === dropped.source && e.at <= dropped.at).length;
+    cases[0].at = dropped.at;
+    cases[0].text = `${dropped.source} sent ${count} chunks with the wrong hash, so it is dropped. The others share its work.`;
+  }
+  if (stall) {
+    const dead = events.find(e => e.kind === "source_dead" && e.source === stall.source);
+    const before = events.filter(e => e.source === stall.source && e.at < stall.at).at(-1);
+    const taker = events.find(e => e.kind === "chunk_ok" && e.chunk === stall.chunk);
+    cases[1].at = (dead ?? stall).at;
+    cases[1].text = `${stall.source} went silent. ${(stall.at - before.at).toFixed(1)} s after its last chunk, `
+      + `chunk ${stall.chunk} goes to ${taker ? taker.source : "another source"}.`;
+  }
+  if (resume) {
+    const before = events.filter(e => e.at < resume.at && e.kind === "chunk_ok").length;
+    cases[2].at = resume.at;
+    cases[2].text = `The download was cut off after ${before} chunks and started again. It checked what it had: ${resume.detail}.`;
+  }
+  if (done) {
+    cases[3].at = done.at;
+    cases[3].text = `${bad.length} bad chunks were caught and fetched again. The finished file hashes to ${done.detail.slice(0, 8)}…`;
+  }
+  return cases;
+}
+
+// Builds the page for a log; the returned function draws any moment of it.
+function build(events, end, seek) {
+  const total = parseInt(events[0].detail) || 1 + Math.max(...events.map(e => e.chunk ?? 0));
+  const names = [...new Set(events.map(e => e.source).filter(Boolean))].sort();
+  const letter = Object.fromEntries(names.map((name, n) => [name, LETTERS[n]]));
+
+  const lanes = names.map(name => {
+    const lane = el("div", "lane"), header = el("header"), status = el("span", "soft"), track = el("div", "track");
+    lane.style.setProperty("--c", `var(--${letter[name]})`);
+    header.append(el("b", "", name), status);
+    const own = events.filter(e => e.source === name);
+    const ticks = own.filter(e => e.chunk !== null).map(e => {
+      const tick = el("i", e.kind === "chunk_ok" ? "" : e.kind);
+      tick.style.left = `calc(${e.at / end * 100}% - 3px)`;
+      track.append(tick);
+      return [e, tick];
+    });
+    const head = el("div", "head");
+    track.append(head);
+    lane.append(header, track);
+    return { lane, status, own, ticks, head };
+  });
+  $("lanes").replaceChildren(...lanes.map(l => l.lane));
+
+  const cells = Array.from({ length: total }, () => el("span"));
+  $("grid").replaceChildren(...cells);
+
+  const cases = findCases(events).map(({ at, title, text }, n) => {
+    const button = el("button"), item = el("li");
+    button.append(el("strong", "", `${n + 1}. ${title}`), el("small", "", text ?? "Not yet."));
+    button.disabled = at === undefined || !seek;
+    button.onclick = () => seek(at);
+    item.append(button);
+    return { at: at ?? Infinity, item, button };
+  });
+  $("cases").replaceChildren(...cases.map(c => c.item));
+
+  function describe(own, now) {
+    const past = own.filter(e => e.at <= now), latest = past.at(-1);
+    const count = `${past.filter(e => e.kind === "chunk_ok").length} chunks`;
+    if (latest?.kind === "source_dead") return `${count}, dropped: ${latest.detail}`;
+    const quiet = now - (latest?.at ?? 0), finished = events.at(-1).kind === "done" && now >= events.at(-1).at;
+    return quiet > 1 && !finished ? `${count}, last one ${quiet.toFixed(1)} s ago` : count;
+  }
+
+  // everything on screen follows from the time alone, so seeking is just another draw
+  return now => {
+    const past = events.filter(e => e.at <= now);
+    const state = Array(total).fill("");
+    for (const e of past) {
+      if (e.kind === "chunk_ok") state[e.chunk] = letter[e.source];
+      if (e.kind === "stall" || e.kind === "chunk_bad") state[e.chunk] = e.kind;
+    }
+    cells.forEach((cell, i) => {
+      if (cell.className === state[i]) return;
+      cell.className = state[i];
+      cell.textContent = { stall: "!", chunk_bad: "×" }[state[i]] ?? state[i];
+    });
+    for (const lane of lanes) {
+      lane.status.textContent = describe(lane.own, now);
+      for (const [e, tick] of lane.ticks) tick.classList.toggle("on", e.at <= now);
+      lane.head.style.left = `${Math.min(now / end, 1) * 100}%`;
+    }
+    const current = cases.findLast(c => c.at <= now);
+    for (const c of cases) c.button.setAttribute("aria-current", c === current);
+    const have = past.filter(e => e.kind === "chunk_ok").length;
+    $("clock").textContent = `${now.toFixed(1)} s  ${have}/${total}`;
+    $("seek").value = now;
+    $("log").replaceChildren(...past.slice(-6).map(e => {
+      const line = el("li", e.kind), chunk = e.chunk === null ? "" : ` ${e.chunk}`;
+      line.append(el("time", "", `${e.at.toFixed(2)} s `),
+        e.kind === "done" ? `done: sha256 ${e.detail.slice(0, 16)}…` : `${e.kind}${chunk}  ${e.source}`);
+      return line;
+    }));
+  };
+}
+
+
+RELAYS.forEach(connect);
+setInterval(listRuns, 10000); // live runs go quiet without telling anyone
+</script>
+</html>
