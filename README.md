@@ -74,10 +74,11 @@ the `source` and `demo` stages in [`docker/Dockerfile`](docker/Dockerfile).
 | [`docker/live.py`](docker/live.py), [`docker/nostr.py`](docker/nostr.py) | publishing the run's log to Nostr, standard library only |
 | [`site/index.html`](site/index.html) | the website: one file, no build |
 
-Run the tests with Python 3.11 or newer; they take about 7 seconds:
+Run the tests with Python 3.11 or newer; they take about 7 seconds. With [uv](https://docs.astral.sh/uv/), which fetches
+the right Python by itself:
 
 ```bash
-python3 swarm.py selftest
+uv run swarm.py selftest
 ```
 
 Use it on your own FIPS nodes:

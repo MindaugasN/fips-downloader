@@ -69,6 +69,7 @@ pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8p
 @media (max-width: 34rem) { #verdict dl { grid-template-columns: 1fr } #verdict dd { margin-bottom: .4rem } }
 #verdict { margin: 1rem 0 0; padding-top: .8rem; border-top: 1px solid var(--line) }
 #verdict code { overflow-wrap: anywhere }
+#listen h3 { font-size: 1rem; margin: 1.2rem 0 .4rem }
 details { margin-top: .8rem } summary { cursor: pointer; color: var(--soft) }
 #raw { max-height: 16rem; margin-top: .5rem }
 </style>
@@ -104,14 +105,9 @@ before showing it. Nobody but the person who ran it vouches for a run, so the st
   <div id="grid" role="img" aria-label="Chunks of the file, marked with the source that delivered them"></div>
   <ol id="log"></ol>
   <div id="verdict"></div>
+  <div id="listen"></div>
   <details><summary>The signed log of this run</summary><pre id="raw"></pre></details>
 </section>
-
-<h2 id="listen">Listen</h2>
-<audio controls preload="none" src="https://haven.dergigi.com/30666a178bbf95e04642d889fa7defabd5d0f97704015f60ee33e975d9f48880.m4a"></audio>
-<p class="soft">No Solutions, episode 24: “Building FIPS w/ Johnathan Corgan”, also on
-<a href="https://fountain.fm/episode/7Zscpi0DAtOBtxjbvdAE">Fountain</a>. This plays the publisher's copy, which is stored
-under its sha256: a run whose final hash matches downloaded exactly these bytes.</p>
 
 <h2>How it works</h2>
 <p><strong>Choosing sources.</strong> Each source takes the next missing chunk as soon as it is free, so a faster source
@@ -292,6 +288,7 @@ function show(pubkey, fresh = false) {
 
 function verdict(log) {
   const done = log.find(e => e.kind === "done"), box = $("verdict");
+  listen(done?.detail === ROOT);
   if (!done) return box.replaceChildren(el("p", "soft", "Not finished: there is no final hash to check yet."));
   const same = done.detail === ROOT, link = el("a", "", "signed by the publisher in April 2026");
   link.href = SIGNED;
@@ -302,6 +299,22 @@ function verdict(log) {
   list.children[3].append(el("code", "", ROOT));
   box.replaceChildren(el("strong", same ? "status verified" : "status mismatch",
     same ? "Verified completion: the two hashes are the same." : "Hash mismatch: this run's file is not the publisher's."), list);
+}
+
+// The audio belongs to a run: it plays once that run's file is verified, and then it is that file.
+let playing = false;
+function listen(verified) {
+  const box = $("listen");
+  if (!verified) { playing = false; return box.replaceChildren(el("p", "soft", "The audio can be played once this run's file is verified.")); }
+  if (playing) return; // keep the player, and whatever it is playing, across updates
+  playing = true;
+  const audio = el("audio"), note = el("p", "soft"), episode = el("a", "", "the episode");
+  audio.controls = true; audio.preload = "none";
+  audio.src = `https://haven.dergigi.com/${ROOT}.m4a`;
+  episode.href = "https://fountain.fm/episode/7Zscpi0DAtOBtxjbvdAE";
+  note.append("Blossom serves a file by its sha256, so this plays exactly the bytes this run downloaded: ", episode,
+    " of No Solutions, “Building FIPS w/ Johnathan Corgan”.");
+  box.replaceChildren(el("h3", "", "Listen to this run's file"), audio, note);
 }
 
 // follows a run that is still going, in real time

@@ -22,6 +22,9 @@ from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+if sys.version_info < (3, 11):  # hashlib.file_digest
+    sys.exit("swarm.py needs Python 3.11 or newer. With uv installed: uv run swarm.py ...")
+
 MAX_BAD_CHUNKS = 3
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 
