@@ -16,7 +16,6 @@ docker compose run --build --rm demo
 
 When it asks for a code, enter **`seeyouinmadeira`**. Your run is then published while it happens, and the terminal
 gives you a link to watch it on [the website](https://npub10quzgv528n0kxtj54w9p5mth7s33nsrfl6yc6gda7mp5mt679alqrj6h8e.nsite.lol).
-Press Enter without a code to keep the run on your machine.
 
 It walks you through the run and waits for Enter at each step:
 

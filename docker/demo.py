@@ -47,7 +47,10 @@ def get(url):
 
 
 def kill(source):
-    (SIGNALS / f"{source}.kill").touch()
+    try:
+        (SIGNALS / f"{source}.kill").touch()
+    except OSError:
+        pass  # no sources to stop, as when the demo ends before starting them
 
 
 def connect(source, address):
@@ -111,14 +114,15 @@ def main():
   source-c                      lies: it flips one bit in every chunk
 The file will be saved as out/episode.m4a, in the folder you started this from.""")
 
-    live = None
-    code = os.environ.get("CODE") or (input("\nTo show your run on the website, enter the code from the README.\n"
-                                            "Or press Enter to keep it on this machine: ") if sys.stdin.isatty() else "")
-    if code.strip().lower() == CODE:
-        live = Live(OUT / "events.jsonl", CODE)
-        print(f"Your run will be published as {live.npub}")
-    elif code.strip():
-        print("That is not the code, so your run stays on this machine.")
+    code = os.environ.get("CODE", "")
+    if not sys.stdin.isatty() and code.strip().lower() != CODE:
+        sys.exit("Give the code from the README: CODE=... docker compose run --rm -T demo")
+    while code.strip().lower() != CODE:
+        if code.strip():
+            print("That is not the code. It is in the README.")
+        code = input("\nYour run is shown live on the website. Enter the code from the README: ")
+    live = Live(OUT / "events.jsonl", CODE)
+    print(f"Your run will be published as {live.npub}")
 
     title("1. Connecting five FIPS nodes")
     for name in ("episode.m4a", "episode.m4a.part", "episode.m4a.part.done.json", "events.jsonl", "publisher.m4a"):
@@ -130,10 +134,7 @@ The file will be saved as out/episode.m4a, in the folder you started this from."
     urls = {name: connect(name, address) for name, address in addresses.items()}
 
     title("2. Downloading")
-    if live:
-        print(f"Watch it live on the website:\n  {SITE}/#run={live.npub}")
-    else:
-        print("This run is not published, so follow it here.")
+    print(f"Watch it live on the website:\n  {SITE}/#run={live.npub}")
     print("""
 While it downloads, stop any source yourself. In another terminal, in this folder, run:
   docker compose kill source-b
@@ -142,9 +143,8 @@ Later the download itself is cut off and resumed, to show it keeps what it has."
     pause("Press Enter to start the download.")
     download(urls)
     RESOLV.write_text(internet)
-    if live:
-        took = live.finish()
-        print(f"\nPublished the full log to {took} of 3 relays." if took else "\nCould not reach the relays.")
+    took = live.finish()
+    print(f"\nPublished the full log to {took} of 3 relays." if took else "\nCould not reach the relays.")
     own_files()
 
     title("3. Listen")
