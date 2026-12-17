@@ -277,7 +277,7 @@ function show(pubkey, fresh = false) {
   const [kind] = statusOf(run), log = run.log;
   $("raw").textContent = run.ev.content;
   $("about").textContent = `Run ${npub(pubkey)}, ${kind === "live" ? "happening now" : "started " + new Date(log[0]?.t * 1000).toLocaleString()}.`;
-  verdict(log);
+  verdict(log, pubkey);
   const wanted = kind === "live" ? "live" : "replay";
   if (fresh || viewing !== wanted) {
     const justWatched = viewing === "live"; // it finished while being watched: show the end, do not replay
@@ -286,9 +286,9 @@ function show(pubkey, fresh = false) {
   }
 }
 
-function verdict(log) {
+function verdict(log, pubkey) {
   const done = log.find(e => e.kind === "done"), box = $("verdict");
-  listen(done?.detail === ROOT);
+  listen(done?.detail === ROOT, pubkey);
   if (!done) return box.replaceChildren(el("p", "soft", "Not finished: there is no final hash to check yet."));
   const same = done.detail === ROOT, link = el("a", "", "signed by the publisher in April 2026");
   link.href = SIGNED;
@@ -302,12 +302,12 @@ function verdict(log) {
 }
 
 // The audio belongs to a run: it plays once that run's file is verified, and then it is that file.
-let playing = false;
-function listen(verified) {
+let listening = null; // the run whose player is shown
+function listen(verified, pubkey) {
   const box = $("listen");
-  if (!verified) { playing = false; return box.replaceChildren(el("p", "soft", "The audio can be played once this run's file is verified.")); }
-  if (playing) return; // keep the player, and whatever it is playing, across updates
-  playing = true;
+  if (!verified) { listening = null; return box.replaceChildren(el("p", "soft", "The audio can be played once this run's file is verified.")); }
+  if (listening === pubkey) return; // the same run updated: keep its player, and whatever it is playing
+  listening = pubkey; // another run gets a new player, from the start
   const audio = el("audio"), note = el("p", "soft"), episode = el("a", "", "the episode");
   audio.controls = true; audio.preload = "none";
   audio.src = `https://haven.dergigi.com/${ROOT}.m4a`;
